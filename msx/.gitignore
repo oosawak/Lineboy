@@ -1,0 +1,4 @@
+!/build/
+/build/*
+!/build/lineboy.rom
+/tools/__pycache__/
