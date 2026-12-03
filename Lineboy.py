@@ -90,6 +90,7 @@ FONT_TITLE = None
 CHAR_W = 4
 CHAR_H = 6
 TEXT_SCALE = 2
+_text_pixels = {}
 
 def text_width(s, scale=TEXT_SCALE, font=None):
     if font:
@@ -105,18 +106,30 @@ def draw_text(x, y, s, col, scale=TEXT_SCALE, glow=False, font=None):
         pyxel.text(x, y, s, col, font)
         return
 
-    # Fallback manual scaling
-    for row in range(scale):
-        for col2 in range(scale):
-            pyxel.text(x + col2, y + row, s, col)
-    if glow:
-        pyxel.text(x - 1, y,     s, C_GRAY)
-        pyxel.text(x + 1, y,     s, C_GRAY)
-        pyxel.text(x,     y - 1, s, C_GRAY)
-        pyxel.text(x,     y + 1, s, C_GRAY)
-        for row in range(scale):
-            for col2 in range(scale):
-                pyxel.text(x + col2, y + row, s, col)
+    # Scale glyph pixels instead of overlapping translated copies of the text.
+    # Repeated offsets thicken the tiny font into unreadable solid bars.
+    scale = max(1, int(scale))
+    key = s
+    if key not in _text_pixels:
+        image = pyxel.Image(max(1, len(s) * CHAR_W), CHAR_H)
+        image.cls(0)
+        image.text(0, 0, s, 1)
+        _text_pixels[key] = [
+            (px, py) for py in range(CHAR_H)
+            for px in range(image.width) if image.pget(px, py) != 0
+        ]
+        if len(_text_pixels) > 256:
+            # HUD scores change frequently; keep the cache bounded.
+            pixels = _text_pixels[key]
+            _text_pixels.clear()
+            _text_pixels[key] = pixels
+    pixels = _text_pixels[key]
+    offsets = [(-1, 0), (1, 0), (0, -1), (0, 1)] if glow else []
+    for dx, dy in offsets:
+        for px, py in pixels:
+            pyxel.rect(x + px * scale + dx, y + py * scale + dy, scale, scale, C_GRAY)
+    for px, py in pixels:
+        pyxel.rect(x + px * scale, y + py * scale, scale, scale, col)
 
 # ─── Spiral decoration (sky background element) ──────────────────────────────
 def draw_spiral(cx, cy, max_r, col, t_offset=0):
@@ -863,7 +876,7 @@ def draw_title(frame, world_idx):
 
     # Blinking prompt
     if (t // 20) % 2 == 0:
-        prompt = "スペースキーでスタート"
+        prompt = "スペースキーでスタート" if FONT_UI else "SPACE TO START"
         px2 = (W - text_width(prompt, font=FONT_UI if FONT_UI else None)) // 2
         draw_text(px2, H // 2 + 40, prompt, C_YELLOW, glow=False, font=FONT_UI)
 
